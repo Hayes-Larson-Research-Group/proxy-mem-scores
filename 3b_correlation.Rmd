@@ -1,0 +1,261 @@
+---
+title: "Untitled"
+output: html_document
+date: "2026-11-02"
+---
+
+```{r}
+library(tidyverse)
+library(here)
+library(haven)
+library(stringr)
+library(dplyr)
+library(polycor)
+```
+
+
+```{r}
+informant_data <- read_sas("anonymized")
+
+respondent_data <- read_sas("anonymized")
+
+adams_dat <- read_dta("anonymized")
+
+dict_adams1an <- "anonymized"
+
+data_adams1an <- "anonymized"
+
+source(
+  "anonymized"
+)
+
+adams1an <- read_da(
+  data = data_adams1an,
+  dict = dict_adams1an
+)
+```
+
+
+
+
+```{r}
+names(informant_data) <- tolower(names(informant_data))
+names(respondent_data) <-tolower(names(respondent_data))
+
+
+informant_data <- informant_data %>% 
+  mutate(hhidpn = str_pad(paste(hhid, pn, sep=""),9,pad="0"))
+
+respondent_data <- respondent_data %>% 
+  mutate(hhidpn = str_pad(paste(hhid, pn, sep=""),9,pad="0"))
+
+names(adams_dat) <-tolower(names(adams_dat))
+names(adams1an) <-tolower(names(adams1an))
+
+adams_dat<-adams_dat%>%
+  mutate(hhidpn = str_pad(paste(hhid, pn, sep=""),9,pad="0"))
+
+adams1an<-adams1an%>%
+  mutate(hhidpn = str_pad(paste(hhid, pn, sep=""),9,pad="0"))
+```
+
+
+
+```{r}
+adams_dat_filter<-adams_dat%>%
+  select(hhidpn,agq101,agq14,agq15,agq16,agq17,agq18,agq19,agq20,agq21,agq22,agq23,agq24,
+         agq25,agq26,agq27,agq28,agq29)
+
+adams1an_filter<-adams1an%>%
+  select(hhidpn,andelcor,animmcr1)
+```
+
+
+```{r}
+summary(adams1an_filter$animmcr1)
+summary(adams1an_filter$andelcor)
+
+adams1an_filter <- adams1an_filter %>%
+  mutate(
+    animmcr1 = na_if(animmcr1, 97),
+    andelcor = na_if(andelcor, 97)
+  )
+
+summary(adams1an_filter$animmcr1)
+summary(adams1an_filter$andelcor)
+
+adams1an_filter <- adams1an_filter %>%
+  filter(!is.na(animmcr1), !is.na(andelcor)) %>%
+  mutate(
+    total_word_recall = animmcr1 + andelcor
+  )
+
+summary(adams1an_filter$total_word_recall)
+```
+
+```{r}
+adams_dat_filter %>%
+  select(agq14:agq29) %>%
+  summary()
+
+adams_dat_filter <- adams_dat_filter %>%
+  mutate(
+    across(agq14:agq29, ~ replace(.x, !(.x %in% 1:5), NA))
+  )
+
+
+adams_dat_filter %>%
+  select(agq14:agq29) %>%
+  summary()
+```
+
+
+```{r}
+adams_dat_filter <- adams_dat_filter %>%
+  rowwise() %>%
+  mutate(
+    adams_jorm_score = {
+      scores <- c_across(agq14:agq29)
+
+      if (all(is.na(scores))) {
+        NA_real_
+      } else {
+        round(mean(scores, na.rm = TRUE), 3)
+      }
+    }
+  ) %>%
+  ungroup()
+
+summary(adams_dat_filter$adams_jorm_score)
+
+adams_dat_filter <- adams_dat_filter %>%
+  filter(!is.na(adams_jorm_score))
+
+summary(adams_dat_filter$adams_jorm_score)
+```
+
+```{r}
+adams_merged <- inner_join(
+  adams_dat_filter,
+  adams1an_filter,
+  by = "hhidpn"
+)
+
+
+summary(adams_merged$total_word_recall)
+summary(adams_merged$adams_jorm_score)
+```
+
+```{r}
+cor(
+  adams_merged$total_word_recall,
+  adams_merged$adams_jorm_score,
+  method = "pearson",
+  use = "complete.obs"
+)
+#-0.445036
+
+# Polychoric correlation
+cor_polychoric <- polycor::polychor(
+  adams_merged$total_word_recall,
+  adams_merged$adams_jorm_score
+)
+
+cor_polychoric
+#-0.4448229
+```
+
+
+
+```{r}
+table(respondent_data$r1iflag,exclude=NULL)
+```
+
+
+```{r}
+proxy_ids <- respondent_data %>%
+  filter(r1iflag == 1) %>%
+  pull(hhidpn)
+
+informant_data <- informant_data %>%
+  mutate(r_proxy = if_else(hhidpn %in% proxy_ids, 1, 0))
+
+informant_data <- informant_data %>%
+  filter(r_proxy == 1)
+
+informant_data_filter <- informant_data %>%
+  select(hhidpn, inf1rel,inf1jorm_score, r_proxy, inf1riwage, all_of(paste0("inf1jorm", 1:16, "_score")))
+```
+
+
+```{r}
+summary(informant_data_filter$inf1jorm_score)
+```
+
+
+```{r}
+respondent_data_filter<-respondent_data%>%
+  select(hhidpn,r1word1_score,r1word_dscore)
+
+summary(respondent_data_filter$r1word1_score)
+summary(respondent_data_filter$r1word_dscore)
+```
+
+```{r}
+respondent_data_filter <- respondent_data_filter %>%
+  tidyr::drop_na(r1word1_score, r1word_dscore) %>%
+  mutate(
+    total_word_recall = r1word1_score + r1word_dscore
+  )
+
+summary(respondent_data_filter$total_word_recall)
+```
+
+```{r}
+hcap_merged <- inner_join(
+  informant_data_filter,
+  respondent_data_filter,
+  by = "hhidpn"
+)
+
+summary(hcap_merged$total_word_recall)
+summary(hcap_merged$inf1jorm_score)
+```
+
+
+
+
+```{r}
+# Pearson correlation
+cor_pearson <- cor(
+  hcap_merged$inf1jorm_score,
+  hcap_merged$total_word_recall,
+  method = "pearson",
+  use = "complete.obs"
+)
+
+cor_pearson
+#-0.3798598
+
+# Polychoric correlation
+cor_polychoric <- polychor(
+  hcap_merged$inf1jorm_score,
+  hcap_merged$total_word_recall
+)
+
+cor_polychoric
+#-0.3417621
+```
+
+
+```{r}
+```
+
+
+```{r}
+```
+
+
+```{r}
+```
+
