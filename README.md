@@ -13,3 +13,5 @@
 - `3_compare_jorm_score_plot.Rmd` Check 2016 HCAP sample to see how many people we dropped from the cross-validation sample because they had only proxy scores. Among these people, show distribution of IQCODE scores so we can compare to the distribution in the cross-validation sample. This script generates plots
 
 - `3_compare_jorm_score_plot.Rmd` Pull the correlation of the IQCODE and word recall in both the HCAP 2016 and ADAMS sample for people who have proxy and self respondents. We classified participants with both a total word recall score and a Jorm score as having both proxy and self responses. We calculated both Pearson and polychoric correlations, retaining the polychoric correlation for comparison.
+
+- `LB_read_da.R` Write a function to read HRS .DA files into R
